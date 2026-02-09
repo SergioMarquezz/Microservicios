@@ -1,0 +1,132 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/springframework/Controller.java to edit this template
+ */
+package com.paymentchain.clientes.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.paymentchain.clientes.entity.ClienteEntity;
+import com.paymentchain.clientes.entity.ClienteProductoEntity;
+import com.paymentchain.clientes.repository.ClienteRepository;
+
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+
+import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.channel.ChannelOption;
+import io.netty.handler.codec.quic.EpollQuicUtils;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
+
+
+
+/**
+ *
+ * @author 1018949
+ */
+@RestController
+@RequestMapping("/clientes")
+public class ClienteController {
+    
+    @Autowired
+    private ClienteRepository repositoryCliente;
+
+    private final WebClient webClientBuilder;
+
+    @Autowired
+    public ClienteController(WebClient webClientBuilder) {
+        this.webClientBuilder = webClientBuilder;
+    }
+
+    HttpClient client = HttpClient.create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000)
+            .option(ChannelOption.SO_KEEPALIVE, true)
+            .responseTimeout(Duration.ofSeconds(1))
+            .doOnConnected(connect -> {
+                connect.addHandlerLast(new ReadTimeoutHandler(5000, TimeUnit.MILLISECONDS));
+                connect.addHandlerLast(new WriteTimeoutHandler(5000, TimeUnit.MILLISECONDS));
+            });
+
+    
+    @GetMapping()
+    public List<ClienteEntity> getClientes(){
+        return repositoryCliente.findAll();
+    }
+    
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getCliente(@PathVariable long id) {
+        
+        Optional<ClienteEntity> optionalCliente = repositoryCliente.findById(id);
+        if(optionalCliente.isPresent()){
+         
+            return new ResponseEntity<>(optionalCliente.get(), HttpStatus.OK);
+        }
+        else{
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+    }
+    
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updateCliente(@PathVariable long id, @RequestBody ClienteEntity customer) {
+        
+        Optional<ClienteEntity> optionalCliente = repositoryCliente.findById(id);
+        if(optionalCliente.isPresent()){
+            ClienteEntity clienteNuevo = optionalCliente.get();
+            clienteNuevo.setName(customer.getName());
+            clienteNuevo.setPhone(customer.getPhone());
+            
+            ClienteEntity actualizarCliente = repositoryCliente.save(clienteNuevo);
+            return new ResponseEntity<>(actualizarCliente, HttpStatus.OK);
+        }
+        else{
+            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        }
+    }
+    
+    @PostMapping
+    public ResponseEntity<?> guardarCliente(@RequestBody ClienteEntity cliente){
+        cliente.getProductos().forEach(producto -> producto.setCliente(cliente));
+        ClienteEntity guardarCliente = repositoryCliente.save(cliente);
+        return ResponseEntity.ok(guardarCliente);
+              
+    }
+    
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> eliminarCliente(@PathVariable long id){
+       repositoryCliente.deleteById(id);
+        return new ResponseEntity<>(HttpStatus.OK);
+              
+    }
+
+    @GetMapping("/full")
+    public ClienteEntity getClienteByCode(@RequestParam("code") String code) {
+        ClienteEntity clienteEntity = repositoryCliente.findByCode(code);
+        List<ClienteProductoEntity> clienteProductos = clienteEntity.getProductos();
+        clienteProductos.forEach(productos -> {
+            String productoNombre = getProductoNombre(productos.getId());
+            productos.setProductoName(productoNombre);
+
+        });
+        return clienteEntity;
+    }
+
+    private String getProductoNombre(long id){
+
+        return webClientBuilder.get()
+                .uri("/products/"+ id)
+                .retrieve()
+                .bodyToMono(Map.class)
+                .map(productos -> productos.get("name").toString())
+                .block();
+    }
+    
+}
