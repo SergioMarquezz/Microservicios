@@ -13,6 +13,7 @@
     <modules>
         <module>clientes</module>
         <module>products</module>
+        <module>transactions</module>
     </modules>
     <properties>
         <spring-cloud-dependencies.version>2023.0.0</spring-cloud-dependencies.version>  
