@@ -22,6 +22,7 @@ import io.netty.handler.codec.quic.EpollQuicUtils;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -39,22 +40,14 @@ public class ClienteController {
     
     @Autowired
     private ClienteRepository repositoryCliente;
+    private final WebClient productsWebClientBuilder;
+    private final WebClient transactionsWebClientBuilder;
 
-    private final WebClient webClientBuilder;
 
-    @Autowired
-    public ClienteController(WebClient webClientBuilder) {
-        this.webClientBuilder = webClientBuilder;
+    public ClienteController(@Qualifier("productsWebClient") WebClient productsWebClientBuilder, @Qualifier("transactionsWebClient") WebClient transactionsWebClientBuilder) {
+        this.productsWebClientBuilder = productsWebClientBuilder;
+        this.transactionsWebClientBuilder = transactionsWebClientBuilder;
     }
-
-    HttpClient client = HttpClient.create()
-            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000)
-            .option(ChannelOption.SO_KEEPALIVE, true)
-            .responseTimeout(Duration.ofSeconds(1))
-            .doOnConnected(connect -> {
-                connect.addHandlerLast(new ReadTimeoutHandler(5000, TimeUnit.MILLISECONDS));
-                connect.addHandlerLast(new WriteTimeoutHandler(5000, TimeUnit.MILLISECONDS));
-            });
 
     
     @GetMapping()
@@ -97,7 +90,7 @@ public class ClienteController {
         cliente.getProductos().forEach(producto -> producto.setCliente(cliente));
         ClienteEntity guardarCliente = repositoryCliente.save(cliente);
         return ResponseEntity.ok(guardarCliente);
-              
+
     }
     
     @DeleteMapping("/{id}")
@@ -110,22 +103,38 @@ public class ClienteController {
     @GetMapping("/full")
     public ClienteEntity getClienteByCode(@RequestParam("code") String code) {
         ClienteEntity clienteEntity = repositoryCliente.findByCode(code);
+
         List<ClienteProductoEntity> clienteProductos = clienteEntity.getProductos();
         clienteProductos.forEach(productos -> {
             String productoNombre = getProductoNombre(productos.getId());
             productos.setProductoName(productoNombre);
 
         });
+        List<?> transactions = getTransactions(clienteEntity.getNumeroCuenta());
+        clienteEntity.setTransactions(transactions);
         return clienteEntity;
     }
 
     private String getProductoNombre(long id){
 
-        return webClientBuilder.get()
-                .uri("/products/"+ id)
+        return productsWebClientBuilder.get()
+                .uri("/"+ id)
                 .retrieve()
                 .bodyToMono(Map.class)
                 .map(productos -> productos.get("name").toString())
+                .block();
+    }
+
+    private List<?> getTransactions(String cuentaNumero){
+
+        return transactionsWebClientBuilder.get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/clientes/transacciones")
+                        .queryParam("ibanAccount", cuentaNumero)
+                        .build())
+                .retrieve()
+                .bodyToFlux(Object.class)
+                .collectList()
                 .block();
     }
     

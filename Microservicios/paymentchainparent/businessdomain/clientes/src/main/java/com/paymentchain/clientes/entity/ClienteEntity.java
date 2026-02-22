@@ -7,6 +7,7 @@ package com.paymentchain.clientes.entity;
 import jakarta.persistence.*;
 import lombok.Data;
 
+import java.util.ArrayList;
 import java.util.List;
 
 
@@ -21,7 +22,7 @@ public class ClienteEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
-    private long idCliente;
+    private long id;
     private String code;
     private String name;
     private String phone;
