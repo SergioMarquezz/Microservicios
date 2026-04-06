@@ -8,4 +8,8 @@
     </parent>
     <artifactId>infraestructuradomain</artifactId>
     <packaging>pom</packaging>
+    <modules>
+        <module>configsever</module>
+        <module>eurekaServer</module>
+    </modules>
 </project>

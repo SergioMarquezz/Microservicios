@@ -23,6 +23,7 @@ import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.env.Environment;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -43,12 +44,21 @@ public class ClienteController {
     private final WebClient productsWebClientBuilder;
     private final WebClient transactionsWebClientBuilder;
 
+    @Autowired
+    private Environment environment;
+
 
     public ClienteController(@Qualifier("productsWebClient") WebClient productsWebClientBuilder, @Qualifier("transactionsWebClient") WebClient transactionsWebClientBuilder) {
         this.productsWebClientBuilder = productsWebClientBuilder;
         this.transactionsWebClientBuilder = transactionsWebClientBuilder;
     }
 
+    @GetMapping("/ambiente")
+    public String checkAmbiente(){
+        String ambiente = environment.getProperty("cliente.perfil.activo");
+
+        return "El microservicio esta levantado en el ambiente "+ambiente;
+    }
     
     @GetMapping()
     public List<ClienteEntity> getClientes(){
